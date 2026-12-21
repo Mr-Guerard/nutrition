@@ -1,0 +1,102 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nutrition</title><link rel="manifest" href="manifest.json">
+<style>
+:root{color-scheme:light dark;--bg:#f3f6f8;--card:#fff;--ink:#17212b;--line:#dde4ea;--a:#2557d6;--on:#fff;--over:#b4530a}
+@media(prefers-color-scheme:dark){:root{--bg:#10161d;--card:#19222c;--ink:#e8eef4;--line:#2d3946;--a:#85a9ff;--on:#10161d;--over:#ffac5c}}
+*{box-sizing:border-box}
+body{font:16px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--ink);max-width:32rem;margin:auto;padding:16px}
+nav{display:flex;justify-content:space-between;align-items:center;font-size:1.25rem;font-weight:700}
+section,details{background:var(--card);border-radius:16px;padding:16px;margin-top:12px}
+h2,summary{font-size:1rem;font-weight:700;margin:0 0 10px}summary{margin:0;cursor:pointer}details[open] summary{margin-bottom:12px}
+input,select,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin:3px 0;max-width:100%}
+button{cursor:pointer}#add,#save,#addn{background:var(--a);color:var(--on);border-color:var(--a);font-weight:600}
+button:disabled{opacity:.3}:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+label{display:block}.l{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0}
+.l input{width:7rem}.t{font-variant-numeric:tabular-nums}
+.bar{height:8px;background:var(--line);border-radius:8px;overflow:hidden;margin-bottom:6px}
+.bar i{display:block;height:100%;background:var(--a)}.over i{background:var(--over)}.over b{color:var(--over)}
+.f{display:grid;grid-template-columns:1fr 10rem;align-items:center;gap:8px}
+.f>input,.f>span{width:100%;min-width:0}.f>span{display:flex;gap:6px}
+#base,#funit{min-width:0;width:0;flex:1}#funit{flex:0 0 3.5rem}
+#base{margin-right:0}
+#when{text-align:center;margin-top:4px}#date{font-weight:600}
+#msg{position:fixed;left:16px;right:16px;bottom:16px;margin:auto;max-width:30rem;padding:12px;border-radius:12px;background:var(--ink);color:var(--bg);text-align:center}
+</style></head><body>
+<nav><button id="prev" aria-label="Jour précédent">◀</button><input id="date" type="date" aria-label="Choisir une date"><button id="next" aria-label="Jour suivant">▶</button></nav>
+<div id="when"><span id="long"></span> <button id="today">Revenir à aujourd’hui</button></div>
+<section><h2>Totaux du jour</h2><div id="totals"></div></section>
+<section><h2>Ajouter ce que j’ai mangé</h2>
+<select id="food"></select> <input id="qty" type="number" min="0" step="any" placeholder="Quantité" size="8"> <span id="unit"></span> <button id="add">Ajouter</button>
+<div id="log"></div></section>
+<details><summary>Mes aliments</summary>
+<select id="edit"></select>
+<label class="f">Nom <input id="fname"></label>
+<div class="f">Portion de référence <span><input id="base" type="number" min="0" step="any" value="100"><input id="funit" value="g" size="6" aria-label="Unité de la portion"></span></div>
+<div id="fields"></div>
+<button id="save">Enregistrer l’aliment</button> <button id="delf">Supprimer</button></details>
+<details><summary>Nutriments et objectifs</summary><div id="nuts"></div>
+<input id="nname" placeholder="Nom"> <input id="nunit" placeholder="Unité" size="6"> <button id="addn">Ajouter le nutriment</button></details>
+<details><summary>Sauvegarde</summary><button id="exp">Exporter</button><label>Importer une copie <input id="imp" type="file" accept=".json"></label><small>L’importation remplace toutes les données actuelles.</small></details>
+<div id="msg" role="status" hidden></div>
+<script>
+const $=id=>document.getElementById(id),KEY='monsuivi';
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const ago=n=>{const d=new Date();d.setDate(d.getDate()-n);return iso(d)};
+let db={nuts:[['Calories','kcal'],['Protéines','g'],['Glucides','g'],['Lipides','g'],['Fibres','g'],['Sucres','g'],['Sodium','mg']].map(([name,unit],i)=>({id:'n'+i,name,unit})),foods:[],days:{}};
+try{db=JSON.parse(localStorage.getItem(KEY))||db}catch(e){}
+let back=0;
+const day=()=>db.days[ago(back)]||{log:[]};
+const put=d=>{db.days[ago(back)]=d;store()};
+function msg(t){$('msg').textContent=t;$('msg').hidden=false;clearTimeout(msg.t);msg.t=setTimeout(()=>$('msg').hidden=true,3000)}
+function sure(b){if(b.dataset.sure)return delete b.dataset.sure,b.textContent=b.dataset.txt,true;
+ b.dataset.sure=1;b.dataset.txt=b.textContent;b.textContent='Confirmer ?';
+ setTimeout(()=>{if(b.dataset.sure){delete b.dataset.sure;b.textContent=b.dataset.txt}},4000);return false}
+function store(){for(const k in db.days)if(k<ago(30))delete db.days[k];
+ try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){msg('Sauvegarde impossible sur cet appareil.')}}
+const opts=first=>`<option value="">${first}</option>`+db.foods.map(f=>`<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('');
+const row=(a,b)=>`<div class="l"><span>${a}</span><span>${b}</span></div>`;
+function render(){
+ const d=day();
+ $('date').value=ago(back);$('date').min=ago(30);$('date').max=ago(0);$('today').hidden=!back;
+ $('long').textContent=new Date(ago(back)+'T12:00').toLocaleDateString('fr-CA',{weekday:'long',day:'numeric',month:'long'});
+ $('prev').disabled=back>=30;$('next').disabled=!back;
+ $('totals').innerHTML=db.nuts.map(n=>{const t=Math.round(d.log.reduce((s,e)=>s+(e.v[n.id]||0),0)*10)/10,g=+n.goal,p=g>0?Math.round(t/g*100):null;
+  return `<div class="t${p>100?' over':''}">`+row(esc(n.name),t+(g>0?' / '+g:'')+' '+esc(n.unit)+(p===null?'':` <b>${p} %</b>`))+(p===null?'':`<div class="bar"><i style="width:${Math.min(p,100)}%"></i></div>`)+'</div>'}).join('');
+ $('log').innerHTML=d.log.map((e,i)=>row(esc(e.name+', '+e.q+' '+e.unit),`<button data-log="${i}">Retirer</button>`)).join('');
+ $('nuts').innerHTML=db.nuts.map((n,i)=>row(esc(n.name+' ('+n.unit+')'),`<input type="number" min="0" step="any" placeholder="Objectif" aria-label="Objectif ${esc(n.name)}" data-goal="${i}" value="${esc(n.goal??'')}"> <button data-nut="${i}">Supprimer</button>`)).join('');
+}
+function foods(){$('food').innerHTML=opts('Choisir un aliment');$('edit').innerHTML=opts('Nouvel aliment');$('unit').textContent='';form()}
+function form(){const f=db.foods.find(f=>f.id===$('edit').value)||{name:'',base:100,unit:'g',v:{}};
+ $('fname').value=f.name;$('base').value=f.base;$('funit').value=f.unit;
+ $('fields').innerHTML=db.nuts.map(n=>`<label class="f">${esc(n.name)} (${esc(n.unit)}) <input type="number" min="0" step="any" data-n="${esc(n.id)}" value="${esc(f.v[n.id]??'')}"></label>`).join('')}
+$('prev').onclick=()=>{back++;render()};$('next').onclick=()=>{back--;render()};$('today').onclick=()=>{back=0;render()};
+$('date').onchange=()=>{const n=Math.round((new Date(ago(0))-new Date($('date').value))/864e5);if(n>=0&&n<=30)back=n;render()};
+$('edit').onchange=form;
+$('food').onchange=()=>{const f=db.foods.find(f=>f.id===$('food').value);$('unit').textContent=f?f.unit:''};
+$('add').onclick=()=>{const f=db.foods.find(f=>f.id===$('food').value),q=+$('qty').value;
+ if(!f||!(q>0))return msg('Choisis un aliment et entre une quantité.');
+ const v={};for(const k in f.v)v[k]=f.v[k]*q/f.base;
+ const d=day();d.log.push({name:f.name,unit:f.unit,q,v});put(d);$('qty').value='';render()};
+$('save').onclick=()=>{const name=$('fname').value.trim(),base=+$('base').value;
+ if(!name||!(base>0))return msg('Entre un nom et une portion plus grande que 0.');
+ const v={};document.querySelectorAll('[data-n]').forEach(i=>{if(i.value!=='')v[i.dataset.n]=+i.value});
+ const f={id:$('edit').value||'f'+Date.now(),name,base,unit:$('funit').value,v},i=db.foods.findIndex(x=>x.id===f.id);
+ i<0?db.foods.push(f):db.foods[i]=f;store();foods();msg('Aliment enregistré.')};
+$('delf').onclick=()=>{const id=$('edit').value;if(!id)return msg('Choisis d’abord un aliment dans la liste.');
+ if(sure($('delf'))){db.foods=db.foods.filter(f=>f.id!==id);store();foods();msg('Aliment supprimé.')}};
+$('addn').onclick=()=>{const name=$('nname').value.trim();if(!name)return;
+ db.nuts.push({id:'n'+Date.now(),name,unit:$('nunit').value.trim()});$('nname').value=$('nunit').value='';store();form();render()};
+document.addEventListener('change',e=>{const i=e.target.dataset.goal;if(i!==undefined){db.nuts[i].goal=e.target.value;store();render()}});
+document.onclick=e=>{const {log,nut}=e.target.dataset;
+ if(log!==undefined){const d=day();d.log.splice(log,1);put(d);render()}
+ if(nut!==undefined&&sure(e.target)){db.nuts.splice(nut,1);store();form();render()}};
+$('exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='nutrition-'+ago(0)+'.json';a.click()};
+$('imp').onchange=async()=>{try{const x=JSON.parse(await $('imp').files[0].text());
+ if(!Array.isArray(x.nuts)||!Array.isArray(x.foods)||!x.days)throw 0;
+ db=x;store();foods();render();msg('Copie importée.')}catch(e){msg('Fichier de sauvegarde non valide.')}$('imp').value=''};
+document.onvisibilitychange=()=>{if(!document.hidden)render()};
+foods();render();
+if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
+</script></body></html>
